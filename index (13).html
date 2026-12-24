@@ -1,0 +1,44 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Neon Hands</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font:13px system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.g{position:fixed;background:#1118;border:1px solid #fff3;border-radius:14px;backdrop-filter:blur(8px)}
+#hud{left:10px;top:calc(10px + env(safe-area-inset-top,0px));padding:10px 14px;min-width:150px;line-height:1.7}
+nav{left:8px;right:8px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;flex-wrap:wrap;padding:5px}
+button{font:600 13px system-ui;color:#fff;background:none;border:0;border-radius:10px;padding:10px}button.on{background:#fff3}
+#go{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#000;font-size:17px;padding:16px 24px;width:max-content;max-width:90%}
+</style></head><body><canvas id="c"></canvas>
+<div id="hud" class="g">Mãos: <b id="n">0</b><br>FPS: <b id="f">0</b><br>Gesto: <b id="ge">nenhum</b><br>Abertura: <b id="ab">0%</b></div>
+<nav id="nav" class="g"></nav><button id="go">Ligar câmera</button>
+<script type="module">
+const $=i=>document.getElementById(i),c=$('c'),x=c.getContext('2d'),v=document.createElement('video');v.muted=true;v.playsInline=true;
+const temas={Rainbow:null,Cyberpunk:[320,185],Fire:[8,42],Ocean:[170,225],Galaxy:[250,310]};
+let tema='Fire',lado='user',ia,maos=[],ultimo=0,antes=performance.now(),fps=0,rodando=false;
+for(const nome of[...Object.keys(temas),'Virar']){const b=document.createElement('button');b.textContent=nome;if(nome===tema)b.className='on';
+ b.onclick=()=>{if(nome==='Virar'){lado=lado==='user'?'environment':'user';if(rodando)abrir();return}tema=nome;for(const o of $('nav').children)o.className=o===b?'on':''};$('nav').append(b)}
+async function abrir(){v.srcObject?.getTracks().forEach(t=>t.stop());v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:lado,width:{ideal:640}}});await v.play()}
+$('go').onclick=async()=>{const g=$('go');g.disabled=true;g.textContent='Carregando...';
+ try{await abrir();const base='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {FilesetResolver,HandLandmarker}=await import(base+'/vision_bundle.mjs');
+  ia=await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',delegate:'GPU'},runningMode:'VIDEO',numHands:2});
+  g.remove();rodando=true;requestAnimationFrame(quadro)}
+ catch(e){g.disabled=false;g.textContent='Falhou: '+e.name+'. Toque para tentar de novo.'}};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),pontas=[4,8,12,16,20],juntas=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+function cor(i,t){const h=temas[tema];return`hsl(${h?h[0]+(h[1]-h[0])*(i/4):(i*72+t/12)%360},100%,62%)`}
+function neon(a,b,k,l){x.strokeStyle=k;x.globalAlpha=.25;x.lineWidth=l*4;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();x.globalAlpha=1;x.lineWidth=l;x.stroke()}
+function quadro(t){requestAnimationFrame(quadro);if(v.readyState<2)return;
+ const d=Math.min(devicePixelRatio||1,1.5),W=innerWidth,H=innerHeight;if(c.width!==Math.round(W*d)||c.height!==Math.round(H*d)){c.width=Math.round(W*d);c.height=Math.round(H*d)}
+ x.setTransform(d,0,0,d,0,0);const s=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*s,h=v.videoHeight*s,ox=(W-w)/2,oy=(H-h)/2,esp=lado==='user';
+ x.save();if(esp){x.translate(W,0);x.scale(-1,1)}x.filter='grayscale(1) contrast(1.15)';x.drawImage(v,ox,oy,w,h);x.restore();
+ if(v.currentTime!==ultimo){ultimo=v.currentTime;maos=ia.detectForVideo(v,t).landmarks}
+ const M=maos.map(l=>l.map(p=>({x:esp?W-(ox+p.x*w):ox+p.x*w,y:oy+p.y*h})));
+ x.lineCap='round';
+ M.forEach(p=>{juntas.forEach((j,i)=>{for(let k=1;k<j.length;k++)neon(p[j[k-1]],p[j[k]],cor(i%5,t),1.2)});pontas.forEach((a,i)=>pontas.slice(i+1).forEach(b=>neon(p[a],p[b],cor(i,t),.7)))});
+ if(M.length===2){const[a,b]=M;pontas.forEach((p,i)=>{neon(a[p],b[p],cor(i,t),3);neon(a[p],b[pontas[(i+1)%5]],cor(i,t),.8);neon(a[p-2],b[p-2],cor(i,t),.6)})}
+ M.flat().forEach((p,i)=>{if(pontas.includes(i%21)){x.fillStyle='#fff';x.beginPath();x.arc(p.x,p.y,4,0,7);x.fill()}});
+ let gesto='nenhum',abre=0;if(M.length){const p=M[0],t0=dist(p[0],p[9])||1,esticados=[8,12,16,20].filter(i=>dist(p[0],p[i])>dist(p[0],p[i-2])*1.15).length;
+  gesto=dist(p[4],p[8])<t0*.3?'Pinça':esticados===4?'Mão aberta':esticados===0?'Punho':esticados===2?'Paz':esticados===1?'Apontando':'Três dedos';abre=Math.min(100,Math.round(dist(p[4],p[20])/t0*50))}
+ fps=fps*.9+100/Math.max(t-antes,1);antes=t;$('n').textContent=M.length;$('f').textContent=Math.round(fps);$('ge').textContent=gesto;$('ab').textContent=abre+'%'}
+</script></body></html>
